@@ -3,7 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
@@ -15,8 +15,8 @@ const FALLBACK_MODEL = process.env.FALLBACK_MODEL || 'gemini-1.5-flash-latest';
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
-// Serve static HTML
-app.use(express.static(path.join(__dirname)));
+// Serve static files from current directory
+app.use(express.static(__dirname));
 
 // Load resources (Tomakomai links)
 const resourcesPath = path.join(__dirname, 'resources.tomakomai.json');
@@ -50,7 +50,7 @@ function searchResources({ q, category, limit = 5 }) {
 function wait(ms) { return new Promise(res => setTimeout(res, ms)); }
 
 // Helper: call Gemini with retry and timeout and model failover
-async function generateWithRetry({ genAI, modelNames, contents, generationConfig, timeoutMs = 12000, retries = 2 }) {
+async function generateWithRetry({ genAI, modelNames, contents, generationConfig, timeoutMs = 8000, retries = 2 }) {
   let lastError;
   for (const modelName of modelNames) {
     const model = genAI.getGenerativeModel({ model: modelName });
@@ -94,7 +94,7 @@ app.get('/api/health/llm', async (_req, res) => {
       modelNames: [PRIMARY_MODEL, FALLBACK_MODEL],
       contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
       generationConfig: { temperature: 0.1, maxOutputTokens: 8 },
-      timeoutMs: 5000,
+      timeoutMs: 3000,
       retries: 1
     });
     res.json({ ok: true, modelUsed: result.model, latencyMs: Date.now() - start });
@@ -133,8 +133,8 @@ app.post('/api/gemini', async (req, res) => {
       modelNames: [PRIMARY_MODEL, FALLBACK_MODEL],
       contents: [{ role: 'user', parts }],
       generationConfig: { temperature, maxOutputTokens },
-      timeoutMs: 15000,
-      retries: 3,
+      timeoutMs: 10000,
+      retries: 2,
     });
 
     res.json({ text, modelUsed });
@@ -148,11 +148,14 @@ app.post('/api/gemini', async (req, res) => {
 app.get('/api/resources/search', (req, res) => {
   try {
     const { q = '', category = '' } = req.query || {};
-    const items = searchResources({ q, category, limit: 10 });
+    const decodedQ = q ? decodeURIComponent(q) : '';
+    const decodedCategory = category ? decodeURIComponent(category) : '';
+    
+    const items = searchResources({ q: decodedQ, category: decodedCategory, limit: 10 });
     res.json({ resources: items });
   } catch (error) {
     console.error('resources/search error:', error);
-    res.status(500).json({ error: 'search failed' });
+    res.status(500).json({ error: 'search failed', details: String(error?.message || error) });
   }
 });
 
@@ -173,7 +176,7 @@ app.post('/api/chat/respond', async (req, res) => {
     const system = [
       'あなたは苫小牧市のヤングケアラー・コーディネーターです。',
       '安心できる語り口で、敬体、簡潔に応答します。',
-      '必ず1〜3個の次アクションと、市の正規窓口リンクや電話を優先して提示します。',
+      '必ず1〜2個の次アクションと、市の正規窓口リンクや電話を優先して提示します。',
       '高リスクが疑われる場合は緊急連絡先（110/119、24時間子どもSOS）を先頭に案内します。',
       '以下のJSON形式で「meta」を必ず生成してください: ',
       '{"riskLevel":"low|medium|high","categories":["心理支援"|"家族関係"|"学習支援"|"生活支援"|"医療/緊急"|"法的/相談"],"nextActions":[string],"resources":[{"title":string,"url":string,"contact":string,"openHours":string,"actionLabel":string}],"emergency":null|{"contact":string,"note":string}}',
@@ -191,9 +194,9 @@ app.post('/api/chat/respond', async (req, res) => {
       genAI,
       modelNames: [PRIMARY_MODEL, FALLBACK_MODEL],
       contents: [{ role: 'user', parts: [{ text: system }, { text: convoText }] }],
-      generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
-      timeoutMs: 15000,
-      retries: 3,
+      generationConfig: { temperature: 0.6, maxOutputTokens: 512 },
+      timeoutMs: 8000,
+      retries: 2,
     });
 
     let replyText = '';

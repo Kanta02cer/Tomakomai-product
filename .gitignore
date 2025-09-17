@@ -9,6 +9,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
+logs/
+
+# PM2
+.pm2/
 
 # OS
 .DS_Store

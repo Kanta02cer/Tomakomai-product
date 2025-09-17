@@ -6,7 +6,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "NODE_ENV=development node server.js"
+    "dev": "NODE_ENV=development node server.js",
+    "pm2:start": "npx --yes pm2 start ecosystem.config.js",
+    "pm2:stop": "npx --yes pm2 stop tomakomai || true",
+    "pm2:restart": "npx --yes pm2 restart tomakomai",
+    "pm2:logs": "npx --yes pm2 logs tomakomai --lines 50",
+    "pm2:status": "npx --yes pm2 status tomakomai",
+    "pm2:monitor": "npx --yes pm2 monit"
   },
   "author": "",
   "license": "MIT",
