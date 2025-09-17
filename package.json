@@ -1,0 +1,19 @@
+{
+  "name": "tomakomai-product",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tomakomai AI chat app with Gemini proxy server",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "NODE_ENV=development node server.js"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.2",
+    "express": "^5.1.0"
+  }
+}

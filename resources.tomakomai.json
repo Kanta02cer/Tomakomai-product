@@ -1,0 +1,36 @@
+{
+  "categories": [
+    "心理支援",
+    "家族関係",
+    "学習支援",
+    "生活支援",
+    "医療/緊急",
+    "法的/相談"
+  ],
+  "resources": [
+    {
+      "title": "苫小牧市 子ども相談室",
+      "url": "https://www.city.tomakomai.hokkaido.jp/",
+      "contact": "0144-32-6400",
+      "openHours": "平日 9:00-17:00",
+      "categories": ["心理支援", "家族関係", "生活支援"],
+      "tags": ["市役所", "子ども", "相談"]
+    },
+    {
+      "title": "24時間子どもSOSダイヤル",
+      "url": "https://www.mext.go.jp/sos",
+      "contact": "0120-0-78310",
+      "openHours": "24時間",
+      "categories": ["心理支援", "医療/緊急"],
+      "tags": ["緊急", "電話"]
+    },
+    {
+      "title": "北海道いのちの電話",
+      "url": "https://www.inochinodenwa.org/",
+      "contact": "0570-783-556",
+      "openHours": "時間帯は公式を確認",
+      "categories": ["心理支援"],
+      "tags": ["傾聴", "電話"]
+    }
+  ]
+}

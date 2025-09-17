@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ヤングケアラー支援AIチャット - 苫小牧市</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chat-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .chat-container::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        .chat-container::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+        .chat-container::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border-left-color: #4f46e5;
+            animation: spin 1s ease infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .tooltip {
+            position: relative;
+            display: inline-block;
+        }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 240px;
+            background-color: #1f2937;
+            color: #fff;
+            text-align: left;
+            border-radius: 6px;
+            padding: 8px 10px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            margin-left: -120px;
+            opacity: 0;
+            transition: opacity 0.2s;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="w-full max-w-lg mx-auto bg-white rounded-2xl shadow-2xl flex flex-col h-[90vh] overflow-hidden">
+        <header class="bg-indigo-600 text-white p-4 text-center rounded-t-2xl shadow-md">
+            <h1 class="text-xl font-bold">AI相談チャット</h1>
+            <p class="text-sm opacity-90">いつでも気軽に話してくださいね</p>
+        </header>
+
+        <div id="emergency-banner" class="hidden bg-red-600 text-white text-sm px-4 py-2 text-center"></div>
+
+        <div id="chat-container" class="flex-1 p-6 overflow-y-auto space-y-4 chat-container">
+            <!-- Chat messages will be appended here -->
+        </div>
+
+        <div id="options-container" class="p-4 grid grid-cols-2 gap-3 border-t border-gray-200">
+            <!-- Option buttons will be appended here -->
+        </div>
+
+        <div id="input-area" class="p-4 border-t border-gray-200 bg-white">
+            <div class="flex items-center space-x-3">
+                <input type="text" id="user-input" class="flex-1 p-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="メッセージを入力..." disabled>
+                <button id="send-btn" class="bg-indigo-600 text-white p-3 rounded-full hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:bg-indigo-300" disabled>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 同意モーダル -->
+    <div id="consent-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+        <div class="bg-white rounded-2xl p-6 max-w-md w-full mx-4">
+            <h3 class="text-lg font-bold mb-2">少し踏み込んだ質問について</h3>
+            <p class="text-sm text-gray-700 mb-4">この先の質問は、あなたの負担の重さを正しく知り、適切な支援につなげるためにお聞きします。答えにくい場合はいつでもスキップできます。</p>
+            <div class="flex justify-end gap-2">
+                <button id="consent-skip" class="px-4 py-2 border rounded-lg">今回はスキップ</button>
+                <button id="consent-accept" class="px-4 py-2 bg-indigo-600 text-white rounded-lg">わかりました</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const chatContainer = document.getElementById('chat-container');
+            const optionsContainer = document.getElementById('options-container');
+            const userInput = document.getElementById('user-input');
+            const sendBtn = document.getElementById('send-btn');
+            const emergencyBanner = document.getElementById('emergency-banner');
+            const consentModal = document.getElementById('consent-modal');
+            const consentAcceptBtn = document.getElementById('consent-accept');
+            const consentSkipBtn = document.getElementById('consent-skip');
+
+            let userFreeformHistory = [];
+            let consentGiven = false; // センシティブ質問の許可
+
+            // スコア・重み（例: 事実確認票の優先度）
+            const weights = {
+                care_presence: 4,
+                care_types: 4,
+                care_time: 4,
+                school_impact: 4,
+                want_support: 5,
+                other_context: 3
+            };
+            const answers = {}; // id -> {value:1..5}
+
+            function addMessage(sender, text, isLoading = false, allowHTML = false) {
+                const messageWrapper = document.createElement('div');
+                messageWrapper.classList.add('flex', 'fade-in');
+
+                const messageBubble = document.createElement('div');
+                messageBubble.classList.add('max-w-xs', 'md:max-w-md', 'p-3', 'rounded-xl');
+                
+                if (isLoading) {
+                    messageBubble.classList.add('flex', 'items-center', 'justify-center', 'bg-gray-200');
+                    const spinner = document.createElement('div');
+                    spinner.className = 'spinner';
+                    messageBubble.appendChild(spinner);
+                    messageWrapper.id = 'loading-bubble';
+                } else {
+                    if (allowHTML) {
+                        messageBubble.innerHTML = text;
+                    } else {
+                        messageBubble.textContent = text;
+                    }
+                }
+                
+                if (sender === 'user') {
+                    messageWrapper.classList.add('justify-end');
+                    messageBubble.classList.add('bg-indigo-500', 'text-white');
+                } else { // AI
+                    messageWrapper.classList.add('justify-start');
+                    messageBubble.classList.add('bg-gray-200', 'text-gray-800');
+                }
+                
+                messageWrapper.appendChild(messageBubble);
+                chatContainer.appendChild(messageWrapper);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+
+            function removeLoadingBubble() {
+                const loadingBubble = document.getElementById('loading-bubble');
+                if (loadingBubble) {
+                    loadingBubble.remove();
+                }
+            }
+
+            async function callRespondAPI(message, history = []) {
+                const body = { sessionId: 'web', message, history };
+                const resp = await fetch('/api/chat/respond', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (!resp.ok) {
+                    throw new Error(`API Error: ${resp.status}`);
+                }
+                return resp.json();
+            }
+
+            function renderResources(resources) {
+                optionsContainer.innerHTML = '';
+                if (!Array.isArray(resources) || resources.length === 0) return;
+                resources.forEach(r => {
+                    const a = document.createElement('a');
+                    a.href = r.url;
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.textContent = r.actionLabel || r.title || '相談する';
+                    a.classList.add('w-full', 'p-3', 'bg-white', 'border', 'border-indigo-500', 'text-indigo-600', 'rounded-lg', 'hover:bg-indigo-50', 'transition-colors', 'duration-200');
+                    optionsContainer.appendChild(a);
+                });
+            }
+
+            async function fetchAndRenderFallbackResources() {
+                try {
+                    const resp = await fetch('/api/resources/search');
+                    const data = await resp.json();
+                    if (Array.isArray(data.resources) && data.resources.length > 0) {
+                        addMessage('ai', '現在システムが混み合っているため、代わりに市の相談先をご案内します。必要なときに、ここからすぐにつながれます。');
+                        renderResources(data.resources.slice(0, 3).map(r => ({
+                            title: r.title,
+                            url: r.url,
+                            contact: r.contact,
+                            openHours: r.openHours,
+                            actionLabel: '相談する'
+                        })));
+                        showEmergency({ emergency: { contact: '110/119 または 24時間子どもSOS 0120-0-78310' } });
+                    }
+                } catch (e) {
+                    // noop
+                }
+            }
+
+            function showEmergency(meta) {
+                const isHigh = meta && (meta.riskLevel === 'high' || meta.emergency);
+                if (!isHigh) {
+                    emergencyBanner.classList.add('hidden');
+                    emergencyBanner.textContent = '';
+                    return;
+                }
+                const txt = meta.emergency?.contact || '110/119 または 24時間子どもSOS 0120-0-78310 に今すぐ連絡してください';
+                emergencyBanner.textContent = `緊急時の連絡先: ${txt}`;
+                emergencyBanner.classList.remove('hidden');
+            }
+
+            function choiceButton(text, onClick) {
+                const button = document.createElement('button');
+                button.textContent = text;
+                button.classList.add('w-full', 'p-3', 'bg-white', 'border', 'border-indigo-500', 'text-indigo-600', 'rounded-lg', 'hover:bg-indigo-50', 'transition-colors', 'duration-200');
+                button.onclick = onClick;
+                return button;
+            }
+
+            function askWithChoices(node) {
+                const infoIcon = node.annotation ? `<span class="tooltip ml-2 text-gray-500"><i class="fas fa-circle-info"></i><span class="tooltiptext">${node.annotation}</span></span>` : '';
+                addMessage('ai', `${node.text}${infoIcon}`, false, !!node.annotation);
+                optionsContainer.innerHTML = '';
+
+                node.options.forEach(opt => {
+                    optionsContainer.appendChild(
+                        choiceButton(opt.text, () => handleOption(node, opt))
+                    );
+                });
+
+                // その他（自由入力）
+                if (node.allowOther) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'col-span-2 flex gap-2';
+                    const input = document.createElement('input');
+                    input.placeholder = '自由に入力（任意）';
+                    input.className = 'flex-1 p-3 border rounded-lg';
+                    const submit = document.createElement('button');
+                    submit.textContent = '送信';
+                    submit.className = 'px-4 py-2 bg-indigo-600 text-white rounded-lg';
+                    submit.onclick = () => {
+                        if (!input.value.trim()) return;
+                        const val = input.value.trim();
+                        addMessage('user', val);
+                        userFreeformHistory.push(val);
+                        recordAnswer(node, node.otherScore || 3); // 中央値
+                        nextStep();
+                    };
+                    wrap.appendChild(input);
+                    wrap.appendChild(submit);
+                    optionsContainer.appendChild(wrap);
+                }
+
+                // スキップ
+                optionsContainer.appendChild(
+                    choiceButton('スキップ', () => { addMessage('user', 'スキップ'); nextStep(true); })
+                );
+            }
+
+            function recordAnswer(node, value1to5) {
+                answers[node.id] = { value: value1to5, weight: node.weight || 1 };
+            }
+
+            function handleOption(node, opt) {
+                addMessage('user', opt.text);
+                if (typeof opt.value === 'number') {
+                    recordAnswer(node, opt.value);
+                } else if (typeof opt.score === 'number') {
+                    // 既存互換
+                    const mapped = opt.score >= 8 ? 5 : opt.score >= 5 ? 4 : opt.score >= 3 ? 3 : opt.score >= 1 ? 2 : 1;
+                    recordAnswer(node, mapped);
+                } else {
+                    recordAnswer(node, 3);
+                }
+                nextStep();
+            }
+
+            function calculateWeightedScore100() {
+                let sum = 0; let denom = 0;
+                Object.keys(answers).forEach(id => {
+                    const a = answers[id];
+                    const w = a.weight || 1;
+                    sum += (a.value || 0) * w;
+                    denom += 5 * w;
+                });
+                if (!denom) return 0;
+                return Math.round((sum / denom) * 100);
+            }
+
+            function riskTier(score) {
+                if (score >= 80) return '即時';
+                if (score >= 50) return '支援';
+                return '見守り';
+            }
+
+            function proposeHandoffIfNeeded(score) {
+                if (score < 70) return; // トリガ
+                const card = document.createElement('div');
+                card.className = 'col-span-2';
+                const btn = document.createElement('button');
+                btn.className = 'w-full p-3 bg-red-600 text-white rounded-lg hover:bg-red-700';
+                btn.textContent = '人と話したい（面談を希望する）';
+                btn.onclick = () => {
+                    window.open('tel:0144-32-6400', '_self');
+                };
+                optionsContainer.appendChild(card);
+                card.appendChild(btn);
+            }
+
+            // 質問設計（事実確認票ベースの例）
+            const flow = [
+                { id: 'care_presence', weight: weights.care_presence, text: '家族のお世話や家事などを、日常的に手伝っていますか？', options: [
+                    { text: 'ほとんど手伝っていない', value: 1 },
+                    { text: 'ときどき手伝っている', value: 3 },
+                    { text: 'よく手伝っている', value: 4 },
+                    { text: 'ほぼ毎日している', value: 5 }
+                ], allowOther: false },
+                { id: 'care_types', weight: weights.care_types, sensitive: true, annotation: 'この質問をする理由：負担の重さを正しく知り、適切な支援につなげるためです。答えにくい場合はスキップしてください。', text: 'どんな内容を手伝っていますか？（一番近いものを選んでください）', options: [
+                    { text: '見守り・声かけ中心', value: 2 },
+                    { text: '家事（食事・掃除・洗濯など）', value: 3 },
+                    { text: '買い物や通院の付き添い', value: 4 },
+                    { text: '入浴・排せつなど体に触れる介助', value: 5 }
+                ], allowOther: true, otherScore: 3 },
+                { id: 'care_time', weight: weights.care_time, text: '1日にどれくらいの時間を手伝いに使っていますか？', options: [
+                    { text: 'ほとんど使っていない', value: 1 },
+                    { text: '1時間未満', value: 2 },
+                    { text: '1〜2時間', value: 3 },
+                    { text: '2〜3時間', value: 4 },
+                    { text: '3時間以上', value: 5 }
+                ] },
+                { id: 'school_impact', weight: weights.school_impact, text: '学校生活に影響は出ていますか？', options: [
+                    { text: 'ほとんど影響はない', value: 1 },
+                    { text: '時々遅刻・欠席がある', value: 3 },
+                    { text: '週に1回以上 遅刻・欠席などがある', value: 5 }
+                ] },
+                { id: 'want_support', weight: weights.want_support, text: '支援について、今の気持ちに近いものを教えてください。', options: [
+                    { text: '特に必要だと思わない', value: 1 },
+                    { text: '今は大丈夫かもしれない', value: 2 },
+                    { text: 'どちらとも言えない', value: 3 },
+                    { text: '少し必要だと思う', value: 4 },
+                    { text: 'ぜひ支援してほしい', value: 5 }
+                ] },
+                { id: 'other_context', weight: weights.other_context, text: '他に、今の状況で困っていることがあれば教えてください（任意）', options: [
+                ], allowOther: true, otherScore: 4 }
+            ];
+
+            let idx = 0;
+
+            function nextStep(skipped = false) {
+                // センシティブ質問への同意チェック
+                while (idx < flow.length) {
+                    const node = flow[idx];
+                    if (node.sensitive && !consentGiven && !skipped) {
+                        consentModal.classList.remove('hidden');
+                        consentModal.classList.add('flex');
+                        consentAcceptBtn.onclick = () => { consentGiven = true; consentModal.classList.add('hidden'); consentModal.classList.remove('flex'); idx++; askWithChoices(node); };
+                        consentSkipBtn.onclick = () => { consentModal.classList.add('hidden'); consentModal.classList.remove('flex'); addMessage('user', '今回はスキップ'); idx++; nextStep(true); };
+                        return;
+                    }
+                    break;
+                }
+
+                if (idx < flow.length) {
+                    const node = flow[idx++];
+                    askWithChoices(node);
+                } else {
+                    finishFlow();
+                }
+            }
+
+            async function finishFlow() {
+                optionsContainer.innerHTML = '';
+                addMessage('ai', '答えてくれてありがとう。少し待ってね…');
+                const score = calculateWeightedScore100();
+                const tier = riskTier(score);
+
+                // AI応答＋リソース
+                addMessage('ai', '', true);
+                try {
+                    const data = await callRespondAPI(`状況の要約と次の具体的な一歩を、やさしく短く（2〜3文）で教えてください。`);
+                    removeLoadingBubble();
+                    addMessage('ai', data.replyText || 'うまく返答できませんでした。');
+                    renderResources(data.meta?.resources || []);
+                    showEmergency(data.meta || {});
+                } catch (e) {
+                    removeLoadingBubble();
+                    addMessage('ai', 'ただいま接続が混み合っています。まずは以下の相談先をご利用ください。');
+                    await fetchAndRenderFallbackResources();
+                }
+
+                // 結果カードと面談提案
+                const card = document.createElement('div');
+                card.className = 'p-4 bg-indigo-50 rounded-lg border border-indigo-200 text-gray-800 fade-in';
+                card.innerHTML = `
+                    <h3 class="font-bold text-lg text-indigo-800 mb-2">状況のまとめ</h3>
+                    <p class="text-sm mb-1">内部スコア: ${score} 点</p>
+                    <p class="text-sm mb-3">対応区分: ${tier}（目安）</p>
+                `;
+                chatContainer.appendChild(card);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+                proposeHandoffIfNeeded(score);
+
+                // 自由入力の有効化
+                enableFreeformInput();
+            }
+
+            function enableFreeformInput() {
+                addMessage('ai', 'よければ、今の気持ちを自由に話してね。');
+                userInput.placeholder = "今の気持ちを自由に入力...";
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+                
+                optionsContainer.innerHTML = '';
+                const summarizeBtn = document.createElement('button');
+                summarizeBtn.innerHTML = `✨ 気持ちを整理する`;
+                summarizeBtn.classList.add('w-full', 'p-3', 'bg-purple-600', 'text-white', 'rounded-lg', 'hover:bg-purple-700', 'transition-colors', 'duration-200', 'col-span-2');
+                summarizeBtn.onclick = handleSummarize;
+                optionsContainer.appendChild(summarizeBtn);
+            }
+            
+            async function handleSummarize() {
+                if (userFreeformHistory.length === 0) {
+                    addMessage('ai', '先にあなたの気持ちを教えてね。');
+                    return;
+                }
+                const textToSummarize = userFreeformHistory.join('\n');
+                addMessage('ai', '', true);
+                try {
+                    const data = await callRespondAPI(`次の内容を、やさしい言葉で1〜2文に整理してください。\n${textToSummarize}`);
+                    removeLoadingBubble();
+                    addMessage('ai', data.replyText || 'うまく返答できませんでした。');
+                    renderResources(data.meta?.resources || []);
+                    showEmergency(data.meta || {});
+                    userFreeformHistory = [];
+                } catch (e) {
+                    removeLoadingBubble();
+                    addMessage('ai', 'ただいま接続が混み合っています。まずは以下の相談先をご利用ください。');
+                    await fetchAndRenderFallbackResources();
+                }
+            }
+
+            async function handleSend() {
+                const text = userInput.value.trim();
+                if (!text) return;
+                addMessage('user', text);
+                userFreeformHistory.push(text);
+                userInput.value = '';
+
+                addMessage('ai', '', true);
+                try {
+                    const data = await callRespondAPI(text);
+                    removeLoadingBubble();
+                    addMessage('ai', data.replyText || 'うまく返答できませんでした。');
+                    renderResources(data.meta?.resources || []);
+                    showEmergency(data.meta || {});
+                } catch (e) {
+                    removeLoadingBubble();
+                    addMessage('ai', 'ただいま接続が混み合っています。まずは以下の相談先をご利用ください。');
+                    await fetchAndRenderFallbackResources();
+                }
+            }
+            
+            sendBtn.addEventListener('click', handleSend);
+            userInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    handleSend();
+                }
+            });
+
+            function startChat() {
+                addMessage('ai', 'こんにちは。ここは、あなたの気持ちや日々のことについて、気軽にお話しできる場所です。');
+                setTimeout(() => {
+                    addMessage('ai', 'いくつか質問してもいいかな？答えにくいときはいつでも「スキップ」と言ってください。');
+                }, 1200);
+                setTimeout(() => { nextStep(); }, 2200);
+            }
+
+            startChat();
+        });
+    </script>
+</body>
+</html>
+
+
