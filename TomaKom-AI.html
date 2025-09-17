@@ -69,12 +69,39 @@
             visibility: visible;
             opacity: 1;
         }
+        .status-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            padding: 2px 6px;
+            border-radius: 12px;
+            font-weight: 500;
+        }
+        .status-online {
+            background-color: #dcfce7;
+            color: #166534;
+        }
+        .status-offline {
+            background-color: #fef2f2;
+            color: #dc2626;
+        }
+        .status-checking {
+            background-color: #fef3c7;
+            color: #d97706;
+        }
     </style>
 </head>
 <body class="bg-gray-100 flex items-center justify-center min-h-screen">
     <div class="w-full max-w-lg mx-auto bg-white rounded-2xl shadow-2xl flex flex-col h-[90vh] overflow-hidden">
         <header class="bg-indigo-600 text-white p-4 text-center rounded-t-2xl shadow-md">
-            <h1 class="text-xl font-bold">AI相談チャット</h1>
+            <div class="flex items-center justify-between mb-2">
+                <h1 class="text-xl font-bold">AI相談チャット</h1>
+                <div id="ai-status" class="status-indicator status-checking">
+                    <i class="fas fa-circle"></i>
+                    <span>確認中...</span>
+                </div>
+            </div>
             <p class="text-sm opacity-90">いつでも気軽に話してくださいね</p>
         </header>
 
@@ -125,6 +152,7 @@
 
             let userFreeformHistory = [];
             let consentGiven = false; // センシティブ質問の許可
+            let aiStatusInterval = null;
 
             // スコア・重み（例: 事実確認票の優先度）
             const weights = {
@@ -136,6 +164,63 @@
                 other_context: 3
             };
             const answers = {}; // id -> {value:1..5}
+
+            // AI接続状況の管理
+            function updateAIStatus(isOnline, modelUsed = null, latencyMs = null) {
+                const statusEl = document.getElementById('ai-status');
+                const icon = statusEl.querySelector('i');
+                const text = statusEl.querySelector('span');
+                
+                statusEl.className = 'status-indicator';
+                
+                if (isOnline) {
+                    statusEl.classList.add('status-online');
+                    icon.className = 'fas fa-circle';
+                    text.textContent = modelUsed ? `AI接続中 (${modelUsed})` : 'AI接続中';
+                } else {
+                    statusEl.classList.add('status-offline');
+                    icon.className = 'fas fa-circle';
+                    text.textContent = 'AI一時停止中';
+                }
+            }
+
+            function setAIStatusChecking() {
+                const statusEl = document.getElementById('ai-status');
+                const icon = statusEl.querySelector('i');
+                const text = statusEl.querySelector('span');
+                
+                statusEl.className = 'status-indicator status-checking';
+                icon.className = 'fas fa-spinner fa-spin';
+                text.textContent = '確認中...';
+            }
+
+            async function checkAIStatus() {
+                try {
+                    setAIStatusChecking();
+                    const response = await fetch('/api/health/llm');
+                    const data = await response.json();
+                    
+                    if (data.ok) {
+                        updateAIStatus(true, data.modelUsed, data.latencyMs);
+                    } else {
+                        updateAIStatus(false);
+                    }
+                } catch (error) {
+                    updateAIStatus(false);
+                }
+            }
+
+            function startAIStatusPolling() {
+                checkAIStatus(); // 即座に1回チェック
+                aiStatusInterval = setInterval(checkAIStatus, 10000); // 10秒ごと
+            }
+
+            function stopAIStatusPolling() {
+                if (aiStatusInterval) {
+                    clearInterval(aiStatusInterval);
+                    aiStatusInterval = null;
+                }
+            }
 
             function addMessage(sender, text, isLoading = false, allowHTML = false) {
                 const messageWrapper = document.createElement('div');
@@ -503,7 +588,12 @@
                 setTimeout(() => { nextStep(); }, 2200);
             }
 
+            // 初期化
+            startAIStatusPolling();
             startChat();
+
+            // ページ離脱時にポーリング停止
+            window.addEventListener('beforeunload', stopAIStatusPolling);
         });
     </script>
 </body>
